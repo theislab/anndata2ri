@@ -84,7 +84,15 @@ def py2rpy_anndata(obj: AnnData) -> RS4:
 
         rd_args = {_conv_name.scanpy2sce(k): mat_py2rpy(obj.obsm[k]) for k in obj.obsm}
         reduced_dims = s4v.SimpleList(**rd_args)
+        col_pairs = s4v.SimpleList(**{k: mat_py2rpy(v) for k, v in obj.obsp.items()})
+        row_pairs = s4v.SimpleList(**{k: mat_py2rpy(v) for k, v in obj.varp.items()})
 
         return sce.SingleCellExperiment(
-            assays=assays, rowData=row_data, colData=col_data, metadata=metadata, reducedDims=reduced_dims
+            assays=assays,
+            rowData=row_data,
+            colData=col_data,
+            metadata=metadata,
+            reducedDims=reduced_dims,
+            colPairs=col_pairs,
+            rowPairs=row_pairs,
         )
