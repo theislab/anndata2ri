@@ -68,12 +68,12 @@ def py2rpy_anndata(obj: AnnData) -> RS4:
         layers = {k: mat_py2rpy(v.T) for k, v in obj.layers.items() if k is not None}
         assays = ListVector({**x, **layers})
 
-        row_args = {k: pandas2ri.py2rpy(v) for k, v in obj.var.items()}
+        row_args = {k: converter.py2rpy(v) for k, v in obj.var.items()}
         if check_no_dupes(obj.var_names, 'var_names'):
             row_args['row.names'] = pandas2ri.py2rpy(obj.var_names)
         row_data = s4v.DataFrame(**row_args)
 
-        col_args = {k: pandas2ri.py2rpy(v) for k, v in obj.obs.items()}
+        col_args = {k: converter.py2rpy(v) for k, v in obj.obs.items()}
         if check_no_dupes(obj.obs_names, 'obs_names'):
             col_args['row.names'] = pandas2ri.py2rpy(obj.obs_names)
         col_data = s4v.DataFrame(**col_args)

@@ -168,3 +168,27 @@ def test_uns_skips_unconvertible_entries(nested_key: str | None) -> None:
     assert list(r_uns.names) == ['good_int', 'after']
     assert r_uns.rx2('good_int')[0] == 42
     assert r_uns.rx2('after')[0] == 'ok'
+
+
+@pytest.mark.parametrize(
+    ('categories', 'levels'),
+    [
+        pytest.param(['a', 'b'], ['a', 'b'], id='str'),
+        pytest.param([0, 1], ['0', '1'], id='int'),
+        pytest.param([1.0, 0.5], ['1', '0.5'], id='float'),
+        pytest.param([False, True], ['FALSE', 'TRUE'], id='bool'),
+        pytest.param(pd.to_datetime(['2024-01-01', '2024-06-30']), ['2024-01-01', '2024-06-30'], id='datetime'),
+    ],
+)
+@pytest.mark.parametrize('ordered', [False, True])
+def test_categorical_obs(categories: list[object], levels: list[str], *, ordered: bool) -> None:
+    """R factor levels are strings, so non-string categories get formatted the way R does."""
+    adata = mk_ad_simple()
+    adata.obs['cat'] = pd.Categorical.from_codes([1, -1], categories, ordered=ordered)
+    col_data = importr('SummarizedExperiment').colData(anndata2ri.converter.py2rpy(adata))
+    col = baseenv['$'](col_data, 'cat')
+
+    assert list(baseenv['levels'](col)) == levels
+    assert baseenv['as.character'](col)[0] == levels[1]
+    assert list(baseenv['is.na'](col)) == [False, True]
+    assert bool(baseenv['is.ordered'](col)[0]) is ordered
