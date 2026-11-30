@@ -32,6 +32,8 @@ def mk_ad_simple() -> AnnData:
         np.array([[1, 2, 3], [0.3, 0.2, 0.1]]),
         dict(cluster=[1, 2]),
         obsm=dict(X_pca=np.array([[1, 3, 5, 7], [2, 4, 6, 8]])),
+        obsp=dict(distances=sparse.csr_array([[0, 0.5], [0, 0]])),
+        varp=dict(coexpr=np.eye(3)),
     )
 
 
@@ -64,6 +66,10 @@ def check_pca(ex: Sexp) -> None:
     assert [str(n) for n in sce.reducedDimNames(ex)] == ['PCA']
     pca = sce.reducedDim(ex, 'PCA')
     assert tuple(baseenv['dim'](pca)) == (2, 4)
+    assert [str(n) for n in sce.colPairNames(ex)] == ['distances']
+    dist = baseenv['as.matrix'](sce.colPair(ex, 'distances', asSparse=True))
+    assert list(dist) == [0, 0, 0.5, 0]  # column-major
+    assert [str(n) for n in sce.rowPairNames(ex)] == ['coexpr']
 
 
 datasets = [

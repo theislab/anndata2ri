@@ -117,6 +117,14 @@ def rpy2py_single_cell_experiment(obj: SexpS4) -> AnnData:
         else:
             obsm = None
 
+        obsp, varp = (
+            dict(zip(names, convert_mats(attr, {n: get(obj, n, asSparse=True) for n in names}), strict=True))
+            for attr, names, get in [
+                ('colPair', [str(n) for n in sce.colPairNames(obj)], sce.colPair),
+                ('rowPair', [str(n) for n in sce.rowPairNames(obj)], sce.rowPair),
+            ]
+        )
+
         col_data = se.colData(obj)
         row_data = se.rowData(obj)
         metadata = s4v.metadata(obj)
@@ -130,4 +138,4 @@ def rpy2py_single_cell_experiment(obj: SexpS4) -> AnnData:
     with localconverter(converter):
         uns = dict(metadata.items())
 
-    return AnnData(exprs, obs, var, uns, obsm=obsm, layers=layers)
+    return AnnData(exprs, obs, var, uns, obsm=obsm, layers=layers, obsp=obsp, varp=varp)

@@ -6,9 +6,10 @@ from warnings import warn
 
 import numpy as np
 from anndata import AnnData
-from rpy2.robjects import conversion, default_converter, pandas2ri
+from rpy2.robjects import baseenv, conversion, default_converter, pandas2ri
 from rpy2.robjects.conversion import localconverter
 from rpy2.robjects.vectors import ListVector
+from scipy import sparse
 
 from . import _conv_name
 from ._conv import converter, mat_py2rpy
@@ -17,6 +18,7 @@ from ._rpy2_ext import importr
 
 if TYPE_CHECKING:
     import pandas as pd
+    from rpy2.rinterface import Sexp
     from rpy2.robjects.methods import RS4
 
 
@@ -58,6 +60,23 @@ def check_no_dupes(idx: pd.Index, name: str) -> bool:
     return not dupes
 
 
+def pairs_py2rpy(mat: np.ndarray | sparse.sparray | sparse.spmatrix) -> RS4:
+    """Convert a square matrix to the SelfHits SingleCellExperiment uses for col/rowPairs.
+
+    We build it ourselves because older SingleCellExperiment (e.g. 1.28) uses ``which(m != 0, arr.ind = TRUE)``,
+    which returns named indices for sparse matrices, which ``SelfHits`` rejects.
+    """
+    coo = sparse.coo_array(mat)
+
+    def vec(a: np.ndarray) -> Sexp:
+        """numpy2ri adds a `dim` attribute to 1D arrays."""
+        return baseenv['as.vector'](mat_py2rpy(a))
+
+    return importr('S4Vectors').SelfHits(
+        vec((coo.row + 1).astype(np.int32)), vec((coo.col + 1).astype(np.int32)), nnode=coo.shape[0], x=vec(coo.data)
+    )
+
+
 @converter.py2rpy.register(AnnData)
 def py2rpy_anndata(obj: AnnData) -> RS4:
     with localconverter(default_converter):
@@ -84,7 +103,15 @@ def py2rpy_anndata(obj: AnnData) -> RS4:
 
         rd_args = {_conv_name.scanpy2sce(k): mat_py2rpy(obj.obsm[k]) for k in obj.obsm}
         reduced_dims = s4v.SimpleList(**rd_args)
+        col_pairs = s4v.SimpleList(**{k: pairs_py2rpy(v) for k, v in obj.obsp.items()})
+        row_pairs = s4v.SimpleList(**{k: pairs_py2rpy(v) for k, v in obj.varp.items()})
 
         return sce.SingleCellExperiment(
-            assays=assays, rowData=row_data, colData=col_data, metadata=metadata, reducedDims=reduced_dims
+            assays=assays,
+            rowData=row_data,
+            colData=col_data,
+            metadata=metadata,
+            reducedDims=reduced_dims,
+            colPairs=col_pairs,
+            rowPairs=row_pairs,
         )

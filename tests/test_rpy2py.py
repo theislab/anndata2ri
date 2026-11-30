@@ -50,6 +50,10 @@ def check_allen(adata: AnnData) -> None:
 def check_example(adata: AnnData) -> None:
     assert set(adata.obsm.keys()) == {'X_pca', 'X_tsne'}
     assert adata.obsm['X_pca'].shape == (100, 5)
+    assert adata.obsp.keys() == {'knn'}
+    assert adata.obsp['knn'].nnz == 3
+    assert adata.varp.keys() == {'coexpr'}
+    assert adata.varp['coexpr'].shape == (200, 200)
 
 
 code_example = """
@@ -60,7 +64,9 @@ local({
     t <- matrix(rnorm(ncells*2), ncells)
     SingleCellExperiment::SingleCellExperiment(
         assays = list(counts = u, logcounts = log2(u + 1)),
-        reducedDims = S4Vectors::SimpleList(PCA = p, tSNE = t)
+        reducedDims = S4Vectors::SimpleList(PCA = p, tSNE = t),
+        colPairs = list(knn = Matrix::sparseMatrix(i = 1:3, j = 2:4, x = 1, dims = c(ncells, ncells))),
+        rowPairs = list(coexpr = Matrix::Diagonal(200, 1))
     )
 })
 """
