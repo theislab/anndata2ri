@@ -15,6 +15,7 @@ from scanpy.datasets import pbmc68k_reduced
 from scipy import sparse
 
 import anndata2ri
+from anndata2ri._py2r import NotConvertedWarning
 from anndata2ri._rpy2_ext import importr
 
 
@@ -149,3 +150,21 @@ def test_df_error() -> None:
     adata.obsm['stuff'] = DataFrame(dict(a=[1, 2], b=list('ab'), c=[1.0, 2.0]), index=adata.obs_names)
     with pytest.raises(ValueError, match=r"DataFrame contains non-numeric columns \['b'\]"):
         anndata2ri.converter.py2rpy(adata)
+
+
+@pytest.mark.parametrize('nested_key', [None, 'nested'], ids=['top', 'nested'])
+def test_uns_skips_unconvertible_entries(nested_key: str | None) -> None:
+    """Unconvertible entries are skipped with a warning, the ones after them are kept."""
+    entries = {'bad': None, 'good_int': 42, 'after': 'ok'}
+    adata = mk_ad_simple()
+    adata.uns = entries if nested_key is None else {nested_key: entries}
+    with pytest.warns(NotConvertedWarning) as records:
+        ex = anndata2ri.converter.py2rpy(adata)
+    r_uns = importr('S4Vectors').metadata(ex)
+    if nested_key is not None:
+        r_uns = r_uns.rx2(nested_key)
+
+    assert sum(issubclass(r.category, NotConvertedWarning) for r in records) == 1
+    assert list(r_uns.names) == ['good_int', 'after']
+    assert r_uns.rx2('good_int')[0] == 42
+    assert r_uns.rx2('after')[0] == 'ok'
