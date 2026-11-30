@@ -37,6 +37,16 @@ def py2rpy_ndarray(obj: np.ndarray) -> Sexp:
     return res
 
 
+@converter.py2rpy.register(pd.Series)
+def py2rpy_series(obj: pd.Series) -> Sexp:
+    # R factor levels are strings, so format non-string categories like R would (e.g. TRUE, 1, 2024-01-01)
+    if isinstance(obj.dtype, pd.CategoricalDtype) and not pd.api.types.is_string_dtype(obj.cat.categories):
+        # wrap in a Series: rpy2 converts datetimes to POSIXct only there, not in Index or arrays
+        levels = rinterface.baseenv['as.character'](converter.py2rpy(pd.Series(obj.cat.categories)))
+        obj = obj.cat.rename_categories(list(levels))
+    return pandas2ri.py2rpy_pandasseries(obj)
+
+
 _mat_converter = numpy2ri.converter + scipy2ri.converter
 
 
