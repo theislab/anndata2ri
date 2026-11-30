@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 from anndata import AnnData
-from rpy2.rinterface import IntSexpVector, NULLType, Sexp, SexpS4, baseenv
+from rpy2.rinterface import IntSexpVector, ListSexpVector, NULLType, Sexp, SexpS4, baseenv
 from rpy2.robjects import RS4, default_converter, numpy2ri, pandas2ri
 from rpy2.robjects.conversion import localconverter
 from rpy2.robjects.robject import RSlots
@@ -79,6 +79,20 @@ def rpy2py_data_frame(obj: SexpS4) -> pd.DataFrame:
     return pd.DataFrame(columns, index=rownames)
 
 
+def rpy2py_list(obj: ListSexpVector) -> dict[str, Any] | list[Any]:
+    """Convert a plain R list to a dict (or a list if unnamed), recursively, so `.uns` can be written."""
+    # iterate the low-level vector: robjects’ would convert nested lists to NamedList before we see them
+    items = [rpy2py_list(v) if _is_plain_list(v) else converter.rpy2py(v) for v in ListSexpVector(obj)]
+    if isinstance(obj.names, NULLType):
+        return items
+    return dict(zip(map(str, obj.names), items, strict=True))
+
+
+def _is_plain_list(obj: Sexp) -> bool:
+    # data.frames etc. are lists too, but have a class that converters handle
+    return isinstance(obj, ListSexpVector) and tuple(obj.rclass) == ('list',)
+
+
 def rpy2py_single_cell_experiment(obj: SexpS4) -> AnnData:
     with localconverter(default_converter):
         s4v = importr('S4Vectors')
@@ -136,6 +150,6 @@ def rpy2py_single_cell_experiment(obj: SexpS4) -> AnnData:
     var.index = var.index.astype('string')
     # The whole shebang: configured converter, numpy, pandas and ours
     with localconverter(converter):
-        uns = dict(metadata.items())
+        uns = rpy2py_list(metadata)
 
     return AnnData(exprs, obs, var, uns, obsm=obsm, layers=layers, obsp=obsp, varp=varp)

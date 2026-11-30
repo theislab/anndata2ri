@@ -21,6 +21,7 @@ from anndata2ri._rpy2_ext import importr
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from rpy2.rinterface import Sexp
 
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
 def mk_ad_simple() -> AnnData:
     return AnnData(
         np.array([[1, 2, 3], [0.3, 0.2, 0.1]]),
-        dict(cluster=[1, 2]),
+        {'cluster': [1, 2], 0: [3, 4]},  # non-string column name: #62
         obsm=dict(X_pca=np.array([[1, 3, 5, 7], [2, 4, 6, 8]])),
         obsp=dict(distances=sparse.csr_array([[0, 0.5], [0, 0]])),
         varp=dict(coexpr=np.eye(3)),
@@ -94,12 +95,16 @@ def test_datasets(
     check(ex)
 
 
-def test_numpy_pbmc68k() -> None:
+def test_numpy_pbmc68k(tmp_path: Path) -> None:
     """Not tested above as the pbmc68k dataset has some weird metadata."""
     with localconverter(anndata2ri.converter), catch_warnings(record=True) as logs:
         simplefilter('ignore', DeprecationWarning)
         globalenv['adata'] = pbmc68k_reduced()
+        back = globalenv['adata']
     assert len(logs) == 0, [m.message for m in logs]
+    # nested R lists in metadata become dicts again, so .uns is writable: #57
+    assert isinstance(back.uns['neighbors']['params'], dict)
+    back.write_h5ad(tmp_path / 'pbmc.h5ad')
 
 
 @pytest.mark.parametrize(
