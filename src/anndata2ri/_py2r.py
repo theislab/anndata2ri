@@ -80,7 +80,7 @@ def py2rpy_anndata(obj: AnnData) -> RS4:
 
         # Convert everything we know
         with localconverter(converter + dict_converter):
-            metadata = ListVector(dict(obj.uns))
+            metadata = py2rpy_dict(obj.uns)
 
         rd_args = {_conv_name.scanpy2sce(k): mat_py2rpy(obj.obsm[k]) for k in obj.obsm}
         reduced_dims = s4v.SimpleList(**rd_args)

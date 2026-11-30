@@ -9,13 +9,13 @@ import pytest
 import scanpy as sc
 from anndata import AnnData
 from pandas import DataFrame
-from rpy2.robjects import baseenv, conversion, globalenv
+from rpy2.robjects import baseenv, globalenv
 from rpy2.robjects.conversion import localconverter
 from scanpy.datasets import pbmc68k_reduced
 from scipy import sparse
 
 import anndata2ri
-from anndata2ri._py2r import NotConvertedWarning, dict_converter
+from anndata2ri._py2r import NotConvertedWarning
 from anndata2ri._rpy2_ext import importr
 
 
@@ -152,23 +152,19 @@ def test_df_error() -> None:
         anndata2ri.converter.py2rpy(adata)
 
 
-def test_dict_skips_unconvertible_entries() -> None:
-    payload = {
-        'bad': None,
-        'good_int': 42,
-        'nested': {'skip': object(), 'keep': 'ok'},
-        'after': 7,
-    }
-    with (
-        localconverter(anndata2ri.converter + dict_converter),
-        pytest.warns(NotConvertedWarning) as records,
-    ):
-        r_dict = conversion.get_conversion().py2rpy(payload)
+@pytest.mark.parametrize('nested_key', [None, 'nested'], ids=['top', 'nested'])
+def test_uns_skips_unconvertible_entries(nested_key: str | None) -> None:
+    """Unconvertible entries are skipped with a warning, the ones after them are kept."""
+    entries = {'bad': None, 'good_int': 42, 'after': 'ok'}
+    adata = mk_ad_simple()
+    adata.uns = entries if nested_key is None else {nested_key: entries}
+    with pytest.warns(NotConvertedWarning) as records:
+        ex = anndata2ri.converter.py2rpy(adata)
+    r_uns = importr('S4Vectors').metadata(ex)
+    if nested_key is not None:
+        r_uns = r_uns.rx2(nested_key)
 
-    assert len(records) == 2
-    assert list(r_dict.names) == ['good_int', 'nested', 'after']
-    assert r_dict.rx2('good_int')[0] == 42
-    assert r_dict.rx2('after')[0] == 7
-    nested = r_dict.rx2('nested')
-    assert list(nested.names) == ['keep']
-    assert nested.rx2('keep')[0] == 'ok'
+    assert sum(issubclass(r.category, NotConvertedWarning) for r in records) == 1
+    assert list(r_uns.names) == ['good_int', 'after']
+    assert r_uns.rx2('good_int')[0] == 42
+    assert r_uns.rx2('after')[0] == 'ok'
