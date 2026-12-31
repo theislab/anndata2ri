@@ -21,7 +21,7 @@ jobs:
       - &checkout
         uses: actions/checkout@v7.0.1
         with: { filter: blob:none, fetch-depth: 0, persist-credentials: false }
-      - uses: prefix-dev/setup-pixi@v0.11.3
+      - uses: prefix-dev/setup-pixi@v0.11.4
         with: { run-install: false }
       - id: get-envs
         run: |
@@ -37,7 +37,7 @@ jobs:
         env: ${{ fromJSON(needs.get-environments.outputs.envs) }}
     steps:
       - *checkout
-      - uses: prefix-dev/setup-pixi@v0.11.3
+      - uses: prefix-dev/setup-pixi@v0.11.4
         with:
           environments: ${{ matrix.env }}
       - run: pixi run -e "$PIXI_ENV" test --verbose --color=yes
